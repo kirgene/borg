@@ -1526,6 +1526,22 @@ class ArchiverTestCase(ArchiverTestCaseBase):
         self.cmd('create', '--exclude-caches', self.repository_location + '::test', 'input')
         self._assert_test_caches()
 
+    @pytest.mark.skipif(not sys.platform.startswith('linux') or shutil.which('mkswap', path='/usr/sbin:/sbin:/usr/bin:/bin') is None,
+                        reason='needs Linux and mkswap')
+    def test_create_excludes_swapfiles(self):
+        self.cmd('init', '--encryption=repokey', self.repository_location)
+        self.create_regular_file('file1', size=1024 * 80)
+        self.create_regular_file('swapfile', size=1024 * 1024)
+        subprocess.check_call([shutil.which('mkswap', path='/usr/sbin:/sbin:/usr/bin:/bin'),
+                               os.path.join(self.input_path, 'swapfile')],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for name in ('test', 'test2'):
+            output = self.cmd('create', '--list', self.repository_location + '::' + name, 'input')
+            self.assert_in('x input/swapfile', output)
+        with changedir('output'):
+            self.cmd('extract', self.repository_location + '::test2')
+        self.assert_equal(sorted(os.listdir('output/input')), ['file1'])
+
     def test_recreate_exclude_caches(self):
         self._create_test_caches()
         self.cmd('create', self.repository_location + '::test', 'input')
