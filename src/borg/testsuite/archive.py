@@ -9,9 +9,10 @@ import pytest
 from . import BaseTestCase
 from ..crypto.key import PlaintextKey
 from ..archive import Archive, CacheChunkBuffer, RobustUnpacker, valid_msgpacked_dict, ITEM_KEYS, Statistics
-from ..archive import BackupOSError, backup_io, backup_io_iter, get_item_uid_gid
+from ..archive import BackupOSError, backup_io, backup_io_iter, get_item_uid_gid, stop_after_checkpoint
 from ..helpers import Manifest
 from ..helpers import msgpack
+from ..helpers import Error, sig_int
 from ..item import Item, ArchiveItem
 from ..platform import uid2user, gid2group
 
@@ -303,6 +304,26 @@ def test_backup_io_iter():
     normal_iterator = Iterator(StopIteration)
     for _ in backup_io_iter(normal_iterator):
         assert False, 'StopIteration handled incorrectly'
+
+
+def test_stop_after_checkpoint_passes_every_chunk_without_sigint():
+    assert list(stop_after_checkpoint(iter([b'a', b'b', b'c']))) == [b'a', b'b', b'c']
+
+
+def test_stop_after_checkpoint_keeps_reading_until_the_sigint_checkpoint_is_written(monkeypatch):
+    monkeypatch.setattr(sig_int, '_sig_int_triggered', True)
+    monkeypatch.setattr(sig_int, '_action_triggered', True)
+    chunks = stop_after_checkpoint(iter([b'a', b'b', b'c']))
+    assert [next(chunks), next(chunks)] == [b'a', b'b']
+
+
+def test_stop_after_checkpoint_ends_the_file_once_the_sigint_checkpoint_is_written(monkeypatch):
+    monkeypatch.setattr(sig_int, '_sig_int_triggered', True)
+    chunks = stop_after_checkpoint(iter([b'a', b'b', b'c']))
+    assert next(chunks) == b'a'
+    monkeypatch.setattr(sig_int, '_action_done', True)
+    with pytest.raises(Error, match='Got Ctrl-C / SIGINT'):
+        next(chunks)
 
 
 def test_get_item_uid_gid():
