@@ -229,6 +229,25 @@ def backup_io_iter(iterator):
         yield item
 
 
+class SwapFileExcluded(Exception):
+    pass
+
+
+def is_swapfile(fd):
+    import fcntl
+    import blkid
+    probe = blkid.Probe()
+    with backup_io('open'):
+        probe.set_device(f'/proc/self/fd/{fd}',
+                         flags=os.O_RDONLY | os.O_CLOEXEC | fcntl.fcntl(fd, fcntl.F_GETFL) & os.O_NOATIME)
+    probe.enable_superblocks(True)
+    probe.filter_superblocks_type(blkid.FLTR_ONLYIN, ['swap', 'swsuspend'])
+    try:
+        return probe.do_safeprobe()
+    except RuntimeError as e:
+        raise BackupError(str(e)) from None
+
+
 def stat_update_check(st_old, st_curr):
     """
     This checks for race conditions between the first filename-based stat()
@@ -1584,6 +1603,9 @@ class FilesystemObjectProcessors:
                             status = 'U'  # regular file, unchanged
                     else:
                         status = 'M' if known else 'A'  # regular file, modified or added
+                    if chunks is None and is_linux and (stat.S_ISREG(st.st_mode) or stat.S_ISBLK(st.st_mode)) \
+                            and is_swapfile(fd):
+                        raise SwapFileExcluded
                     self.print_file_status(status, path)
                     status = None  # we already printed the status
                     item.hardlink_master = hardlinked
