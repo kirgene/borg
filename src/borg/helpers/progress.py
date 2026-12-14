@@ -107,6 +107,7 @@ class ProgressIndicatorMessage(ProgressIndicatorBase):
 
 class ProgressIndicatorPercent(ProgressIndicatorBase):
     JSON_TYPE = 'progress_percent'
+    INTERVAL = 1.0
 
     def __init__(self, total=0, step=5, start=0, msg="%3.0f%%", msgid=None):
         """
@@ -122,6 +123,7 @@ class ProgressIndicatorPercent(ProgressIndicatorBase):
         self.trigger_at = start  # output next percentage value when reaching (at least) this
         self.step = step
         self.msg = msg
+        self.output_at = None
 
         super().__init__(msgid=msgid)
 
@@ -130,8 +132,13 @@ class ProgressIndicatorPercent(ProgressIndicatorBase):
             self.counter = current
         pct = self.counter * 100 / self.total
         self.counter += increase
+        now = time.monotonic()
         if pct >= self.trigger_at:
             self.trigger_at += self.step
+            self.output_at = now
+            return pct
+        if self.output_at is not None and now - self.output_at >= self.INTERVAL:
+            self.output_at = now
             return pct
 
     def show(self, current=None, increase=1, info=None):

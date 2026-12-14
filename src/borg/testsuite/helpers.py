@@ -954,6 +954,42 @@ def test_progress_percentage_step(capfd, monkeypatch):
     assert err == '  2%\r'
 
 
+class FakeClock:
+    def __init__(self):
+        self.now = 1000.0
+
+    def monotonic(self):
+        return self.now
+
+    def time(self):
+        return self.now
+
+
+def test_progress_percentage_interval(capfd, monkeypatch):
+    monkeypatch.setenv('COLUMNS', '4')
+    monkeypatch.setenv('LINES', '1')
+    clock = FakeClock()
+    monkeypatch.setattr('borg.helpers.progress.time', clock)
+    pi = ProgressIndicatorPercent(1000, step=5, start=0, msg="%3.0f%%")
+    pi.logger.setLevel('INFO')
+    pi.show(0)
+    out, err = capfd.readouterr()
+    assert err == '  0%\r'
+    pi.show(10)
+    out, err = capfd.readouterr()
+    assert err == ''
+    clock.now += pi.INTERVAL
+    pi.show(20)
+    out, err = capfd.readouterr()
+    assert err == '  2%\r'
+    pi.show(30)
+    out, err = capfd.readouterr()
+    assert err == ''
+    pi.show(50)
+    out, err = capfd.readouterr()
+    assert err == '  5%\r'
+
+
 def test_progress_percentage_quiet(capfd):
     pi = ProgressIndicatorPercent(1000, step=5, start=0, msg="%3.0f%%")
     pi.logger.setLevel('WARN')
