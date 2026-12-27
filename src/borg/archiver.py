@@ -1747,7 +1747,7 @@ class Archiver:
                         log_message = 'Pruning archive (%d/%d):' % (archives_deleted, to_delete_len)
                         archive = Archive(repository, key, manifest, archive.name, cache,
                                           consider_part_files=args.consider_part_files)
-                        archive.delete(stats, forced=args.forced)
+                        archive.delete(stats, progress=args.progress, forced=args.forced)
                         checkpointed = self.maybe_checkpoint(checkpoint_func=checkpoint_func,
                                                              checkpoint_interval=args.checkpoint_interval)
                         uncommitted_deletes = 0 if checkpointed else (uncommitted_deletes + 1)
