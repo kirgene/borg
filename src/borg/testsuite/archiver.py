@@ -2713,6 +2713,16 @@ class ArchiverTestCase(ArchiverTestCaseBase):
         self.assert_not_in('test1', output)
         self.assert_in('test2', output)
 
+    def test_prune_progress_covers_each_archive(self):
+        self.cmd('init', '--encryption=repokey', self.repository_location)
+        self.cmd('create', self.repository_location + '::test1', src_dir)
+        self.cmd('create', self.repository_location + '::test2', src_dir)
+        log = self.cmd('prune', '--log-json', '--progress', '--keep-daily=1', self.repository_location)
+        messages = [json.loads(line) for line in log.splitlines() if line.startswith('{')]
+        progress = [m for m in messages if m['type'] == 'progress_percent' and m['msgid'] == 'archive.delete']
+        assert any(not m['finished'] and m['total'] > 0 for m in progress)
+        assert progress[-1]['finished']
+
     def test_prune_quick_stats(self):
         self.cmd('init', '--encryption=none', self.repository_location)
         self.cmd('create', self.repository_location + '::test1', src_dir)
